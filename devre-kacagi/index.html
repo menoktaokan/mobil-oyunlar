@@ -87,8 +87,9 @@ img,canvas,svg{-webkit-user-drag:none}
       <h2 id="t-guide">Nasıl oynanır</h2>
       <ul class="guide-list">
         <li><b>Kaydır</b>Parmağını ekranın herhangi bir yerinde bir yöne kaydır. Klavyede ok tuşları ya da WASD.</li>
-        <li><b>Kayma</b>Kıvılcım kaydırdığın yöne gider ve duvara çarpana kadar durmaz. Giderken başka yöne kaydırırsan ilk dönemeçte o yöne sapar.</li>
-        <li><b>Lehim ve kapı</b>Karttaki bütün gümüş lehim damlalarını topla. Hepsi bitince en tepedeki kapı açılır; ona ulaşınca yeni kart başlar.</li>
+        <li><b>Kayma</b>Kıvılcım kaydırdığın yöne bir anda fırlar ve duvara çarpınca durur. Giderken başka yöne kaydırırsan o yöne açılan ilk dönemeçte sapar; geri yöne kaydırırsan hemen döner.</li>
+        <li><b>Lehim ve kapı</b>Gümüş lehim damlaları puan getirir. En tepedeki kapıya ulaşınca yeni kart başlar.</li>
+        <li><b>Aşırı akım</b>Kart kendiliğinden yukarı kayar. Alttaki turuncu akım bandına değersen yanarsın; yukarı doğru ilerlemeye devam et.</li>
         <li><b>Aşırı yük</b>Büyük parlak küre. Kısa bir süre düşmanları yiyebilirsin; art arda yedikçe puan katlanır.</li>
         <li><b>Kısa devre</b>Arada bir beliren sarı şimşek. Yakındaki düşmanları birkaç saniye dondurur; donmuş düşmanın içinden geçebilirsin.</li>
         <li><b>Düşmanlar</b>Böcek doğrudan peşine düşer. Pense önünü kesmeye çalışır. Kondansatör uyur, yanından geçince uyanıp kovalar. Direnç aynı koridora girince durup kilitlenir, sonra dümdüz fırlar.</li>
@@ -250,11 +251,13 @@ function crackle(dur, vol, cut, delay) {
 let chainN = 0, chainT = 0, silent = false; const lastS = {};
 function sfx(n) {
   if (!AC || muted || silent) return;
-  const now = performance.now(), gap = { dot: 38, thunk: 90, lever: 60 }[n] || 0;
+  const now = performance.now(), gap = { dot: 38, thunk: 90, lever: 60, hit: 70, zip: 50 }[n] || 0;
   if (gap && now - (lastS[n] || 0) < gap) return; lastS[n] = now;
   switch (n) {
     case 'dot': tone(660 * Math.pow(2, Math.min(chainN, 24) / 24), 0.04, 'triangle', 0.06); break;
     case 'thunk': tone(120, 0.08, 'sine', 0.12, -40); crackle(0.05, 0.05, 900); break;
+    case 'hit': tone(170, 0.09, 'square', 0.08, -90); crackle(0.07, 0.09, 2600); break;
+    case 'zip': crackle(0.05, 0.05, 5200); tone(1100, 0.05, 'sine', 0.03, 700); break;
     case 'lever': tone(1800, 0.015, 'square', 0.03); break;
     case 'orb': tone(220, 0.3, 'sawtooth', 0.06, 880); crackle(0.25, 0.08, 3200); break;
     case 'eat': tone(900, 0.12, 'square', 0.07, -600); crackle(0.12, 0.1, 1800); break;
@@ -279,7 +282,10 @@ try { muted = localStorage.getItem('devre_mute') === '1'; } catch (e) {}
 let state = 'menu', level = 1, score = 0, lives = 3, nextLife = 20000, eatenTotal = 0, left = 0;
 let hero = null, ens = [], heroMap = null, heroKey = '', fright = 0, frightMax = 1, combo = 0, freeze = 0, banner = null, floats = [], parts = [];
 let clock = 0, camY = 0, dyingT = 0, clearT = 0, gateOpen = false, bolt = null, boltT = 20, inv = 0;
-function heroSpeed() { return Math.min(12, 8.5 + (level - 1) * 0.35); }
+// the board creeps upward on its own; the surge at the bottom edge burns whatever it reaches
+let scrollWait = 0, shakeT = 0, shakeDir = 0, streak = null, hits = [], deathBy = '';
+function heroSpeed() { return Math.min(46, 36 + (level - 1) * 0.8); }   // cells per second: a dash is over almost at once
+function scrollSpeed() { return Math.min(2.1, 0.85 + (level - 1) * 0.09); }   // cells per second
 function frightTime() { return Math.max(2.6, 6 - (level - 1) * 0.3); }
 const KINDS = {
   bug:    { name: 'Böcek', sp: 0.8 },
@@ -310,7 +316,7 @@ function placeEnemies() {
   });
 }
 function loadLevel(L) {
-  level = L; maze = genMaze(L); left = maze.count; gateOpen = false;
+  level = L; maze = genMaze(L); left = maze.count; gateOpen = true; scrollWait = 3; streak = null; hits = [];
   hero = newHero(); heroKey = ''; fright = 0; combo = 0; floats = []; parts = []; bolt = null; boltT = rand(16, 24); inv = 1.2;
   placeEnemies(); buildGround(); if (K3) build3D();
   camY = maxCam();
@@ -323,29 +329,44 @@ const leverDir = -1;             // kept for the shared movement code: swipes on
 function reverse(e) { if (e.prog > 0) { e.tx += DX[e.dir]; e.ty += DY[e.dir]; e.prog = 1 - e.prog; } e.dir = OPP[e.dir]; }
 function stepHero(dt) {
   const h = hero;
-  if (leverDir >= 0) h.want = leverDir;
-  let dist = heroSpeed() * dt;
-  if (h.moving && h.want === OPP[h.dir]) { reverse(h); h.want = leverDir >= 0 ? leverDir : -1; }
-  // forgiving corners: a turn asked for just after passing a junction still counts
-  if (h.moving && h.want >= 0 && h.want !== h.dir && h.prog > 0 && h.prog < 0.22 && passable(h.tx + DX[h.want], h.ty + DY[h.want])) { h.prog = 0; h.dir = h.want; if (leverDir < 0) h.want = -1; }
-  let guard = 0;
-  while (dist > 1e-6 && guard++ < 10) {
-    if (h.prog === 0) {
-      if (h.want >= 0 && h.want !== h.dir && passable(h.tx + DX[h.want], h.ty + DY[h.want])) { h.dir = h.want; h.moving = true; if (leverDir < 0) h.want = -1; }
-      else if (h.want === h.dir && !h.moving && passable(h.tx + DX[h.dir], h.ty + DY[h.dir])) { h.moving = true; if (leverDir < 0) h.want = -1; }
-      if (!h.moving) { if (leverDir < 0) h.want = -1; break; }
-      if (!passable(h.tx + DX[h.dir], h.ty + DY[h.dir])) {
-        h.moving = false; sfx('thunk'); bump(h);
-        if (leverDir < 0) h.want = -1;
-        break;
-      }
+  let dist = heroSpeed() * dt, guard = 0;
+  while (guard++ < 60) {
+    if (!h.moving) {
+      if (h.want < 0) break;
+      const d = h.want; h.want = -1;
+      if (!passable(h.tx + DX[d], h.ty + DY[d])) { h.face = d; break; }      // already against that wall
+      h.dir = d; h.face = d; h.moving = true; h.prog = 0; sfx('zip');
+      streak = { pts: [[h.tx, h.ty]], x1: h.tx, y1: h.ty, t: 0 };
     }
+    // a swipe made mid-dash: straight back at once, or round the first corner that opens that way
+    if (h.want >= 0 && h.want !== h.dir) {
+      if (h.want === OPP[h.dir]) { reverse(h); h.want = -1; streak.pts.push([h.tx + DX[h.dir] * h.prog, h.ty + DY[h.dir] * h.prog]); }
+    }
+    if (dist <= 1e-6) break;
     const step = Math.min(dist, 1 - h.prog);
     h.prog += step; dist -= step;
-    if (h.prog >= 1 - 1e-9) { h.tx += DX[h.dir]; h.ty += DY[h.dir]; h.prog = 0; arrive(); if (state !== 'play') return; }
+    if (h.prog >= 1 - 1e-9) {
+      h.tx += DX[h.dir]; h.ty += DY[h.dir]; h.prog = 0; h.x = h.tx; h.y = h.ty;
+      streak.x1 = h.tx; streak.y1 = h.ty;
+      arrive(); if (state !== 'play') return;
+      collide(); if (state !== 'play') return;
+      if (h.want >= 0 && h.want !== h.dir && passable(h.tx + DX[h.want], h.ty + DY[h.want])) { h.dir = h.want; h.face = h.dir; h.want = -1; streak.pts.push([h.tx, h.ty]); sfx('zip'); }
+      else if (!passable(h.tx + DX[h.dir], h.ty + DY[h.dir])) { h.moving = false; impact(h); }
+    }
   }
-  h.x = h.tx + DX[h.dir] * h.prog; h.y = h.ty + DY[h.dir] * h.prog;
-  if (h.moving) h.face = h.dir;
+  h.x = h.tx + (h.moving ? DX[h.dir] * h.prog : 0); h.y = h.ty + (h.moving ? DY[h.dir] * h.prog : 0);
+  if (h.moving && streak) { streak.x1 = h.x; streak.y1 = h.y; streak.t = 0; }
+}
+// slamming into a wall: sparks off the trace, a flash on the wall face, a short kick of the view
+function impact(h) {
+  const cx = h.tx + 0.5 + DX[h.dir] * 0.5, cy = h.ty + 0.5 + DY[h.dir] * 0.5;
+  for (let i = 0; i < 14; i++) {
+    const a = Math.atan2(-DY[h.dir], -DX[h.dir]) + rand(-1.2, 1.2), sp = rand(2.5, 7);
+    parts.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.15, 0.35), max: 0.35, col: i % 3 ? '#bff4ff' : '#ffe680' });
+  }
+  hits.push({ x: cx, y: cy, dir: h.dir, t: 0 });
+  shakeT = 0.14; shakeDir = h.dir; h.squash = 0.12;
+  sfx('hit');
 }
 function bump(h) {
   for (let i = 0; i < 5; i++) parts.push({ x: h.tx + 0.5 + DX[h.dir] * 0.45, y: h.ty + 0.5 + DY[h.dir] * 0.45, vx: rand(-2, 2) - DX[h.dir] * 2, vy: rand(-2, 2) - DY[h.dir] * 2, life: 0.25, max: 0.25, col: '#bff4ff' });
@@ -358,7 +379,19 @@ function arrive() {
   maze.food[h.ty][h.tx] = 0; left--; maze.dirty = true;
   if (f === 1) { chainN++; chainT = 0.45; addScore(10); sfx('dot'); }
   else { addScore(50); startFright(); }
-  if (left <= 0 && !gateOpen) { gateOpen = true; sfx('gate'); banner = { a: 'Kapı açık', t: 0, dur: 1.6 }; if (K3) K3.gateDirty = true; }
+}
+function respawnHero() {
+  const want = (camY + VH * 0.62) / T;
+  let best = null, bs = -1e9;
+  for (let y = 1; y < maze.rows - 1; y++) for (let x = 1; x < COLS - 1; x++) {
+    if (maze.g[y][x] !== 0) continue;
+    const sy = (y + 0.5) * T - camY; if (sy < VH * 0.3 || sy > VH * 0.82) continue;
+    let de = 99; for (const e of ens) de = Math.min(de, Math.abs(e.hx - x) + Math.abs(e.hy - y));
+    const sc = Math.min(de, 8) * 3 - Math.abs(y - want) - Math.abs(x - 7) * 0.3;
+    if (sc > bs) { bs = sc; best = [x, y]; }
+  }
+  hero = newHero();
+  if (best) { hero.tx = hero.x = best[0]; hero.ty = hero.y = best[1]; }
 }
 function addScore(p) { score += p; if (score >= nextLife) { nextLife += 20000; lives = Math.min(5, lives + 1); sfx('life'); } }
 function startFright() { fright = frightTime(); frightMax = fright; combo = 0; sfx('orb'); for (const e of ens) if (e.st === 'dash' || e.st === 'lock') { e.st = 'go'; } }
@@ -446,7 +479,7 @@ function collide() {
       floats.push({ x: e.x + 0.5, y: e.y, t: 0, text: String(pts), col: '#bff4ff' }); sfx('eat');
       for (let i = 0; i < 12; i++) { const a = rand(0, TAU), s = rand(1, 4); parts.push({ x: e.x + 0.5, y: e.y + 0.5, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(0.3, 0.6), max: 0.6, col: '#9fe8ff' }); }
     } else if (e.frozen > 0 || e.spawn > 0 || inv > 0) continue;
-    else { state = 'dying'; dyingT = 0; sfx('die'); try { navigator.vibrate && navigator.vibrate(160); } catch (er) {} return; }
+    else { state = 'dying'; dyingT = 0; deathBy = 'bug'; sfx('die'); try { navigator.vibrate && navigator.vibrate(160); } catch (er) {} return; }
   }
 }
 
@@ -462,7 +495,7 @@ function update(dt) {
     if (dyingT > 1.5) {
       lives--;
       if (lives <= 0) { gameOver(); return; }
-      hero = newHero(); fright = 0; inv = 2; heroKey = '';
+      respawnHero(); fright = 0; inv = 2; heroKey = ''; scrollWait = 1.4; streak = null;
       for (const e of ens) { e.tx = e.hx; e.ty = e.hy; e.prog = 0; e.x = e.hx; e.y = e.hy; e.st = e.k === 'cap' ? 'sleep' : 'go'; e.gone = 0; e.frozen = 0; e.spawn = 1; }
       state = 'play'; banner = { a: 'Hazır', t: 0, dur: 1 };
     }
@@ -470,8 +503,14 @@ function update(dt) {
   }
   if (state === 'clear') { clearT -= dt; if (clearT <= 0) { loadLevel(level + 1); state = 'play'; banner = { a: 'Kart ' + level, t: 0, dur: 1.6 }; sfx('start'); } return; }
   if (inv > 0) inv -= dt;
+  if (shakeT > 0) shakeT -= dt;
+  if (hero.squash > 0) hero.squash -= dt;
+  if (streak && !hero.moving) { streak.t += dt; if (streak.t > 0.2) streak = null; }
+  for (const w of hits) w.t += dt; hits = hits.filter(w => w.t < 0.3);
   stepHero(dt);
   if (state !== 'play') return;
+  // the surge: touching the bottom edge of the view is fatal
+  if ((hero.y + 0.5) * T > camY + VH - SURGE) { state = 'dying'; dyingT = 0; deathBy = 'surge'; sfx('die'); try { navigator.vibrate && navigator.vibrate(160); } catch (er) {} return; }
   const key = hero.tx + ',' + hero.ty;
   if (key !== heroKey) { heroKey = key; heroMap = bfs(hero.tx, hero.ty); }
   cutT -= dt; if (cutT <= 0) { cutT = 0.4; const [x, y] = cutterTarget(); cutMap = bfs(x, y); }
@@ -707,7 +746,7 @@ function sync3D(dt) {
   wpos(hm, h.x, h.y);
   turn(hm, h.face, dt);
   const pulse = 1 + Math.sin(clock * 14) * 0.05;
-  const sq = h.moving ? 1.12 : 1;
+  const sq = h.squash > 0 ? 0.7 : h.moving ? 1.25 : 1;
   hm.userData.body.scale.set(pulse * sq, pulse / sq, pulse / Math.sqrt(sq));
   if (state === 'dying') { const k = clamp(1 - dyingT / 0.9, 0, 1); hm.userData.body.scale.setScalar(Math.max(0.01, k)); }
   h.blink -= dt; if (h.blink < -3) h.blink = 0.12;
@@ -738,7 +777,8 @@ function sync3D(dt) {
 }
 
 /* ---------- 2D helpers ---------- */
-const sxp = x => (x + 0.5) * T, syp = y => VY0 + (y + 0.5) * T - camY;
+let shX = 0, shY = 0;
+const sxp = x => (x + 0.5) * T + shX, syp = y => VY0 + (y + 0.5) * T - camY + shY;
 function setSp(v) { if ('letterSpacing' in ctx) ctx.letterSpacing = v; }
 function txt(t, x, y, font, col, align, sp) { ctx.font = font; ctx.fillStyle = col; ctx.textAlign = align || 'left'; ctx.textBaseline = 'alphabetic'; setSp(sp || '0px'); ctx.fillText(t, x, y); setSp('0px'); }
 function boltGlyph(x, y, s, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x + 1 * s, y - 7 * s); ctx.lineTo(x - 4 * s, y + 1 * s); ctx.lineTo(x, y + 1 * s); ctx.lineTo(x - 1.5 * s, y + 7 * s); ctx.lineTo(x + 4.5 * s, y - 1.5 * s); ctx.lineTo(x + 0.5 * s, y - 1.5 * s); ctx.closePath(); ctx.fill(); }
@@ -747,19 +787,27 @@ function boltGlyph(x, y, s, col) { ctx.fillStyle = col; ctx.beginPath(); ctx.mov
 // a swipe queues a direction: the spark takes it now if it can, otherwise at the first opening on its way
 function setWant(d) { if (!hero || (state !== 'play' && state !== 'clear')) return; hero.want = d; sfx('lever'); }
 /* ---------- render ---------- */
+const SURGE = 16;   // px of the surge band at the bottom edge
 function updCam(dt) {
   if (!maze) return;
-  const target = clamp((hero.y + 0.5) * T - VH * 0.55, 0, maxCam());
-  camY = lerp(camY, target, Math.min(1, dt * 6));
+  if (state === 'play') {
+    if (scrollWait > 0) scrollWait -= dt;
+    else camY -= scrollSpeed() * T * dt;
+  }
+  const ahead = (hero.y + 0.5) * T - VH * 0.4;
+  if (ahead < camY) camY = lerp(camY, ahead, Math.min(1, dt * 7));
+  camY = clamp(camY, 0, maxCam());
 }
 function render(dt) {
+  const kick = shakeT > 0 ? (shakeT / 0.14) * 3.5 : 0;
+  shX = DX[shakeDir] * kick; shY = DY[shakeDir] * kick;
   const back = K3 ? ctxB : ctx;
   ctx = back;
   ctx.setTransform(S * DPR, 0, 0, S * DPR, 0, 0);
   ctx.fillStyle = '#071a13'; ctx.fillRect(0, 0, W, H);
   if (maze && groundCv) {
     const sy0 = Math.max(0, camY - 2 * T), hgt = Math.min(maze.rows * T - sy0, VH + 4 * T);
-    ctx.drawImage(groundCv, 0, sy0 * groundK, W * groundK, hgt * groundK, 0, VY0 + sy0 - camY, W, hgt);
+    ctx.drawImage(groundCv, 0, sy0 * groundK, W * groundK, hgt * groundK, shX, VY0 + sy0 - camY + shY, W, hgt);
   }
   if (maze) {
     // floor marks: overload halos, the lock line of a resistor, the gate glow
@@ -776,7 +824,7 @@ function render(dt) {
     if (gateOpen) { const gx = sxp(7), gy = syp(0), r = T * (1.6 + Math.sin(clock * 6) * 0.2); const gr = ctx.createRadialGradient(gx, gy, 0, gx, gy, r); gr.addColorStop(0, 'rgba(109,255,138,0.4)'); gr.addColorStop(1, 'rgba(109,255,138,0)'); ctx.fillStyle = gr; ctx.fillRect(gx - r, gy - r, r * 2, r * 2); }
   }
   if (K3 && maze) {
-    const c = K3.camera, cy = camY - VY0; c.left = 0; c.right = W; c.top = -cy; c.bottom = -(cy + H); c.updateProjectionMatrix();
+    const c = K3.camera, cy = camY - VY0 - shY; c.left = -shX; c.right = W - shX; c.top = -cy; c.bottom = -(cy + H); c.updateProjectionMatrix();
     sync3D(dt); K3.renderer.render(K3.scene, K3.camera);
     ctx = ctxT; ctx.setTransform(S * DPR, 0, 0, S * DPR, 0, 0); ctx.clearRect(0, 0, W, H);
   } else if (maze) draw2DFallback();
@@ -787,7 +835,18 @@ function render(dt) {
     ctx.globalCompositeOperation = 'lighter';
     const gr = ctx.createRadialGradient(hx, hy, 0, hx, hy, T * 1.5); gr.addColorStop(0, 'rgba(143,233,255,0.45)'); gr.addColorStop(1, 'rgba(143,233,255,0)');
     ctx.fillStyle = gr; ctx.fillRect(hx - T * 1.5, hy - T * 1.5, T * 3, T * 3);
-    if (h.moving) { ctx.strokeStyle = 'rgba(191,244,255,0.35)'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx - DX[h.dir] * T * 1.4, hy - DY[h.dir] * T * 1.4); ctx.stroke(); }
+    if (streak) {
+      const a = 1 - streak.t / 0.2, path = () => { ctx.beginPath(); streak.pts.forEach(([x, y], i) => i ? ctx.lineTo(sxp(x), syp(y) - lift(9)) : ctx.moveTo(sxp(x), syp(y) - lift(9))); ctx.lineTo(sxp(streak.x1), syp(streak.y1) - lift(9)); };
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = `rgba(143,233,255,${0.22 * a})`; ctx.lineWidth = T * 0.7; path(); ctx.stroke();
+      ctx.strokeStyle = `rgba(220,250,255,${0.75 * a})`; ctx.lineWidth = 2.5; path(); ctx.stroke();
+    }
+    for (const w of hits) {
+      const k = 1 - w.t / 0.3, x = sxp(w.x - 0.5), y = syp(w.y - 0.5) - lift(9), along = DX[w.dir] !== 0;
+      ctx.strokeStyle = `rgba(255,240,170,${k})`; ctx.lineWidth = 3;
+      const L = T * (0.35 + (1 - k) * 0.4);
+      ctx.beginPath(); if (along) { ctx.moveTo(x, y - L); ctx.lineTo(x, y + L); } else { ctx.moveTo(x - L, y); ctx.lineTo(x + L, y); } ctx.stroke();
+    }
     ctx.globalCompositeOperation = 'source-over';
   }
   if (state === 'dying' && dyingT < 1.2) {
@@ -800,12 +859,8 @@ function render(dt) {
   if (bolt && !(bolt.t < 2.5 && Math.floor(clock * 8) % 2 === 0)) boltGlyph(sxp(bolt.x), syp(bolt.y) - lift(10 + Math.sin(clock * 4) * 2) - 1, 1.1, '#3a2a00');
   for (const f of floats) { ctx.globalAlpha = clamp(1.2 - f.t, 0, 1); txt(f.text, sxp(f.x - 0.5), syp(f.y) - lift(18) - f.t * 18, '700 12px Oxanium, sans-serif', f.col, 'center', '1px'); }
   ctx.globalAlpha = 1;
-  // gate pointer when the gate is open but off screen
-  if (gateOpen && syp(0) < VY0 + 6) {
-    const y = VY0 + 14 + Math.sin(clock * 6) * 3; ctx.fillStyle = '#6dff8a';
-    ctx.beginPath(); ctx.moveTo(W / 2, y - 8); ctx.lineTo(W / 2 + 9, y + 4); ctx.lineTo(W / 2 - 9, y + 4); ctx.closePath(); ctx.fill();
-  }
   if (state === 'menu') return;
+  drawSurge();
   drawHUD();
   if (banner) {
     const a = clamp(Math.min(banner.t / 0.15, (banner.dur - banner.t) / 0.3), 0, 1), y = VY0 + VH * 0.42;
@@ -814,6 +869,20 @@ function render(dt) {
     txt(banner.a, W / 2, y + 2, '800 22px Oxanium, sans-serif', '#e7eee4', 'center', '2px'); ctx.globalAlpha = 1;
   }
 }
+function drawSurge() {
+  const yb = VY0 + VH, y0 = yb - SURGE, near = clamp(1 - ((camY + VH - SURGE) - (hero.y + 0.5) * T) / (T * 4), 0, 1);
+  const g = ctx.createLinearGradient(0, y0 - 26, 0, yb);
+  g.addColorStop(0, 'rgba(255,90,40,0)'); g.addColorStop(0.55, `rgba(255,110,50,${0.25 + 0.25 * near})`); g.addColorStop(1, 'rgba(255,170,80,0.85)');
+  ctx.fillStyle = g; ctx.fillRect(0, y0 - 26, W, SURGE + 26);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = `rgba(255,220,150,${0.55 + 0.35 * near})`; ctx.lineWidth = 1.4;
+  for (let k = 0; k < 2; k++) {
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 12) { const y = y0 + 4 + Math.sin(x * 0.07 + clock * 9 + k * 2) * 3 + (Math.random() - 0.5) * 4; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
 function drawHUD() {
   ctx.fillStyle = '#071a13'; ctx.fillRect(0, 0, W, HUD);
   ctx.fillStyle = 'rgba(207,138,69,0.5)'; ctx.fillRect(0, HUD - 1, W, 1);
@@ -821,9 +890,9 @@ function drawHUD() {
   txt('KART ' + level, W / 2 - 10, 25, '600 11px "IBM Plex Mono", monospace', '#cf8a45', 'center', '2px');
   for (let i = 0; i < Math.min(5, lives - (state === 'dying' ? 0 : 1)); i++) { const x = W - 58 - i * 15, y = 19; ctx.fillStyle = '#8fe9ff'; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(143,233,255,0.25)'; ctx.beginPath(); ctx.arc(x, y, 7.5, 0, TAU); ctx.fill(); }
   // solder left on the board
-  const f = maze.count ? 1 - left / maze.count : 1;
+  const f = clamp(1 - hero.y / Math.max(1, maze.start.y), 0, 1);   // how far up the board
   ctx.fillStyle = 'rgba(231,238,228,0.12)'; ctx.fillRect(0, HUD, W, 3);
-  ctx.fillStyle = gateOpen ? '#6dff8a' : '#d9dde0'; ctx.fillRect(0, HUD, W * f, 3);
+  ctx.fillStyle = '#6dff8a'; ctx.fillRect(0, HUD, W * f, 3);
   if (fright > 0) { ctx.fillStyle = '#8fe9ff'; ctx.fillRect(0, HUD + 3, W * fright / frightMax, 2); }
 }
 function draw2DFallback() {
