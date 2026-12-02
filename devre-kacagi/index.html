@@ -72,7 +72,7 @@ img,canvas,svg{-webkit-user-drag:none}
     <section id="menu" class="sheet" aria-labelledby="t-menu">
       <p class="tag">Devre kartı · sonsuz kaçış</p>
       <h1 id="t-menu">DEVRE<br><em>KAÇAĞI</em></h1>
-      <p class="lede">Ekranı kaydır, kıvılcımı yolla, bütün lehimi topla.</p>
+      <p class="lede">Kaydır, fırla, tepeye kaç.</p>
       <div class="row"><button class="go" id="startBtn">Akımı ver</button></div>
       <div class="row">
         <button class="alt" id="muteBtn" aria-pressed="true">Ses</button>
@@ -90,9 +90,12 @@ img,canvas,svg{-webkit-user-drag:none}
         <li><b>Kayma</b>Kıvılcım kaydırdığın yöne bir anda fırlar ve duvara çarpınca durur. Giderken başka yöne kaydırırsan o yöne açılan ilk dönemeçte sapar; geri yöne kaydırırsan hemen döner.</li>
         <li><b>Lehim ve kapı</b>Gümüş lehim damlaları puan getirir. En tepedeki kapıya ulaşınca yeni kart başlar.</li>
         <li><b>Aşırı akım</b>Kart kendiliğinden yukarı kayar. Alttaki turuncu akım bandına değersen yanarsın; yukarı doğru ilerlemeye devam et.</li>
-        <li><b>Aşırı yük</b>Büyük parlak küre. Kısa bir süre düşmanları yiyebilirsin; art arda yedikçe puan katlanır.</li>
-        <li><b>Kısa devre</b>Arada bir beliren sarı şimşek. Yakındaki düşmanları birkaç saniye dondurur; donmuş düşmanın içinden geçebilirsin.</li>
-        <li><b>Düşmanlar</b>Böcek doğrudan peşine düşer. Pense önünü kesmeye çalışır. Kondansatör uyur, yanından geçince uyanıp kovalar. Direnç aynı koridora girince durup kilitlenir, sonra dümdüz fırlar.</li>
+        <li><b>Sigorta</b>Kenardaki büyük parlak küre. Alınca bir sonraki çarpmayı sigorta karşılar, yanmazsın. Aynı anda tek sigorta taşırsın.</li>
+        <li><b>Kısa devre</b>Arada bir beliren sarı şimşek. Karttaki bütün tehlikeleri birkaç saniye durdurur.</li>
+        <li><b>Pim</b>Duvardaki kırmızı şeritli iğneler. O duvara çarpıp durursan yanarsın; yanından geçmek güvenlidir.</li>
+        <li><b>Veri paketi</b>Kırmızı kapsül. Bir koridorda ileri geri gidip gelir; arkasına düşüp geç.</li>
+        <li><b>Diyot</b>Koridorun ucundaki siyah parça. Ucu kızarıp koridora kesik çizgi düşünce bir akım darbesi atar.</li>
+        <li><b>Kondansatör</b>Yerdeki altın ped. Halkası turuncu dolar, sonra beyaz şimşekle boşalır; o an üstünde olma.</li>
         <li><b>Can</b>Üç canla başlarsın; her 20.000 puanda bir can gelir.</li>
       </ul>
       <button class="go" id="guideClose">Anladım</button>
@@ -116,7 +119,7 @@ img,canvas,svg{-webkit-user-drag:none}
       <p class="big" id="fScore">0</p>
       <dl class="facts">
         <div><dt>Kart</dt><dd id="fLevel">1</dd></div>
-        <div><dt>Yenen düşman</dt><dd id="fEaten">0</dd></div>
+        <div><dt>Toplanan lehim</dt><dd id="fEaten">0</dd></div>
       </dl>
       <div class="row"><button class="go" id="againBtn">Tekrar</button></div>
       <div class="row">
@@ -251,7 +254,7 @@ function crackle(dur, vol, cut, delay) {
 let chainN = 0, chainT = 0, silent = false; const lastS = {};
 function sfx(n) {
   if (!AC || muted || silent) return;
-  const now = performance.now(), gap = { dot: 38, thunk: 90, lever: 60, hit: 70, zip: 50 }[n] || 0;
+  const now = performance.now(), gap = { dot: 38, thunk: 90, lever: 60, hit: 70, zip: 50, shot: 120, pad: 150 }[n] || 0;
   if (gap && now - (lastS[n] || 0) < gap) return; lastS[n] = now;
   switch (n) {
     case 'dot': tone(660 * Math.pow(2, Math.min(chainN, 24) / 24), 0.04, 'triangle', 0.06); break;
@@ -269,7 +272,9 @@ function sfx(n) {
     case 'start': [392, 523, 659, 784].forEach((f, i) => tone(f, 0.12, 'triangle', 0.08, 0, i * 0.08)); break;
     case 'clear': [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.14, 'triangle', 0.08, 0, i * 0.07)); break;
     case 'life': [1046, 1318, 1568].forEach((f, i) => tone(f, 0.09, 'square', 0.05, 0, i * 0.08)); break;
-    case 'wake': tone(200, 0.25, 'triangle', 0.08, 300); break;
+    case 'shot': tone(980, 0.06, 'square', 0.035, -500); break;
+    case 'pad': crackle(0.35, 0.07, 3800); tone(140, 0.3, 'sawtooth', 0.03, 60); break;
+    case 'fuse': tone(1500, 0.12, 'square', 0.06, -1200); crackle(0.15, 0.1, 2400); break;
   }
 }
 
@@ -279,46 +284,103 @@ try { best = parseInt(localStorage.getItem('devre_best') || '0', 10) || 0; } cat
 try { muted = localStorage.getItem('devre_mute') === '1'; } catch (e) {}
 
 /* ---------- state ---------- */
-let state = 'menu', level = 1, score = 0, lives = 3, nextLife = 20000, eatenTotal = 0, left = 0;
-let hero = null, ens = [], heroMap = null, heroKey = '', fright = 0, frightMax = 1, combo = 0, freeze = 0, banner = null, floats = [], parts = [];
+let state = 'menu', level = 1, score = 0, lives = 3, nextLife = 20000, dotsTotal = 0, left = 0;
+let hero = null, haz = null, heroMap = null, heroKey = '', shield = 0, frozenT = 0, freeze = 0, banner = null, floats = [], parts = [];
 let clock = 0, camY = 0, dyingT = 0, clearT = 0, gateOpen = false, bolt = null, boltT = 20, inv = 0;
 // the board creeps upward on its own; the surge at the bottom edge burns whatever it reaches
 let scrollWait = 0, shakeT = 0, shakeDir = 0, streak = null, hits = [], deathBy = '';
 function heroSpeed() { return Math.min(46, 36 + (level - 1) * 0.8); }   // cells per second: a dash is over almost at once
 function scrollSpeed() { return Math.min(2.1, 0.85 + (level - 1) * 0.09); }   // cells per second
-function frightTime() { return Math.max(2.6, 6 - (level - 1) * 0.3); }
-const KINDS = {
-  bug:    { name: 'Böcek', sp: 0.8 },
-  cutter: { name: 'Pense', sp: 0.82 },
-  cap:    { name: 'Kondansatör', sp: 0.86 },
-  res:    { name: 'Direnç', sp: 0.62 }
+/* Hazards: nothing chases you. Every one of them can be read from a distance and beaten with timing.
+   pin    - header pins on a wall face: stopping against them burns you, dashing past is fine
+   packet - a data packet sliding back and forth along one straight corridor
+   diode  - sits at the end of a corridor and fires a pulse down it; glows red just before
+   pad    - capacitor pad on the floor: charges, then discharges; standing or passing on it then burns you */
+const HZ = {
+  pins:    L => Math.min(24, 5 + (L - 1) * 2),
+  packets: L => Math.min(8, 2 + (L - 1)),
+  diodes:  L => L < 2 ? 0 : Math.min(6, 1 + (L - 2)),
+  pads:    L => L < 3 ? 0 : Math.min(8, 2 + (L - 3)),
+  packetSpeed: L => Math.min(5.5, 2.6 + (L - 1) * 0.2),          // cells per second
+  shotSpeed:   L => Math.min(9, 6.5 + (L - 1) * 0.2),
+  shotPeriod:  L => Math.max(1.8, 2.6 - (L - 1) * 0.05)
 };
-function roster(L) {
-  const r = ['bug', 'cutter', 'cap', 'cap'];
-  if (L >= 2) r.push('bug');
-  if (L >= 3) r.push('res');
-  return r;
+const PAD_IDLE = 1.6, PAD_CHARGE = 0.6, PAD_FIRE = 0.6, PAD_CYCLE = PAD_IDLE + PAD_CHARGE + PAD_FIRE;
+// can the gate be reached? Moves: dash from a stop, optionally with one queued turn taken at the first opening.
+// A dash that ends against pins is a loss, so it is not a move.
+function solvable(m, pinSet) {
+  const open = (x, y) => x >= 0 && x < COLS && y >= 0 && y < m.rows && m.g[y][x] !== 1;
+  const seen = new Set([m.start.x + ',' + m.start.y]), q = [[m.start.x, m.start.y]];
+  while (q.length) {
+    const [x, y] = q.shift();
+    for (let d = 0; d < 4; d++) for (const t of [-1, (d + 1) % 4, (d + 3) % 4]) {
+      let cx = x, cy = y, dir = d, want = t, moved = false, g = 0;
+      while (g++ < 400) {
+        if (want >= 0 && moved && open(cx + DX[want], cy + DY[want])) { dir = want; want = -1; }
+        if (!open(cx + DX[dir], cy + DY[dir])) break;
+        cx += DX[dir]; cy += DY[dir]; moved = true;
+        if (m.g[cy][cx] === 2) return true;
+      }
+      if (!moved || pinSet.has(cx + ',' + cy + ',' + dir)) continue;
+      const k = cx + ',' + cy; if (!seen.has(k)) { seen.add(k); q.push([cx, cy]); }
+    }
+  }
+  return false;
+}
+function placeHazards(m, L) {
+  const rnd = seeded(L * 131 + 9), g = m.g, open = (x, y) => x >= 0 && x < COLS && y >= 0 && y < m.rows && g[y][x] === 0;
+  const lo = 2, hi = m.rows - 6;                       // keep the start and the gate rows clear
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const H = { pins: [], packets: [], diodes: [], pads: [], shots: [] }, used = new Set();
+  // straight runs of open cells, wall at both ends
+  const runs = [];
+  for (let y = lo; y <= hi; y++) { let x = 0; while (x < COLS) { if (!open(x, y)) { x++; continue; } let e = x; while (open(e + 1, y)) e++; if (e - x >= 2) runs.push({ x0: x, y0: y, x1: e, y1: y, d: 3 }); x = e + 1; } }
+  for (let x = 1; x < COLS - 1; x++) { let y = lo; while (y <= hi) { if (!open(x, y)) { y++; continue; } let e = y; while (e + 1 <= hi && open(x, e + 1)) e++; if (e - y >= 2) runs.push({ x0: x, y0: y, x1: x, y1: e, d: 2 }); y = e + 1; } }
+  shuffle(runs);
+  const far = (y, list, gap) => list.every(o => Math.abs(o - y) >= gap);
+  const takenRows = [];
+  for (const r of runs) {
+    if (H.packets.length >= HZ.packets(L)) break;
+    const yc = (r.y0 + r.y1) / 2; if (!far(yc, takenRows, 6)) continue;
+    const len = Math.abs(r.x1 - r.x0) + Math.abs(r.y1 - r.y0);
+    H.packets.push({ r, len, p: rnd() * len, s: rnd() < 0.5 ? 1 : -1, x: 0, y: 0 }); takenRows.push(yc);
+    for (let k = 0; k <= len; k++) used.add((r.x0 + Math.sign(r.x1 - r.x0) * k) + ',' + (r.y0 + Math.sign(r.y1 - r.y0) * k));
+  }
+  for (const r of runs) {
+    if (H.diodes.length >= HZ.diodes(L)) break;
+    const len = Math.abs(r.x1 - r.x0) + Math.abs(r.y1 - r.y0); if (len < 3) continue;
+    const yc = (r.y0 + r.y1) / 2; if (!far(yc, takenRows, 5)) continue;
+    // the diode sits in the wall past one end and fires back along the run
+    const end = rnd() < 0.5, ex = end ? r.x1 : r.x0, ey = end ? r.y1 : r.y0, d = end ? (r.d === 3 ? 1 : 0) : r.d;
+    const wx = ex - DX[d], wy = ey - DY[d]; if (cellAt(wx, wy) !== 1) continue;
+    H.diodes.push({ x: wx, y: wy, d, t: rnd() * HZ.shotPeriod(L) }); takenRows.push(yc);
+    for (let k = 0; k <= len; k++) used.add((r.x0 + Math.sign(r.x1 - r.x0) * k) + ',' + (r.y0 + Math.sign(r.y1 - r.y0) * k));
+  }
+  const cells = []; for (let y = lo; y <= hi; y++) for (let x = 1; x < COLS - 1; x++) if (open(x, y) && !used.has(x + ',' + y)) cells.push([x, y]);
+  shuffle(cells);
+  for (const [x, y] of cells) {
+    if (H.pads.length >= HZ.pads(L)) break;
+    if (!H.pads.every(p => Math.abs(p.y - y) >= 5)) continue;
+    H.pads.push({ x, y, t: rnd() * PAD_CYCLE }); used.add(x + ',' + y);
+  }
+  // pins last: each one is kept only if the gate can still be reached without stopping on pins
+  const faces = []; for (let y = lo; y <= hi; y++) for (let x = 1; x < COLS - 1; x++) if (open(x, y)) for (let d = 0; d < 4; d++) if (cellAt(x + DX[d], y + DY[d]) === 1) faces.push([x, y, d]);
+  shuffle(faces);
+  const pinSet = new Set();
+  for (const [x, y, d] of faces) {
+    if (H.pins.length >= HZ.pins(L)) break;
+    if (H.pins.some(p => Math.abs(p.y - y) + Math.abs(p.x - x) < 3)) continue;
+    const k = x + ',' + y + ',' + d; pinSet.add(k);
+    if (solvable(m, pinSet)) H.pins.push({ x, y, d }); else pinSet.delete(k);
+  }
+  H.pinSet = pinSet;
+  return H;
 }
 function newHero() { return { tx: maze.start.x, ty: maze.start.y, dir: 0, want: -1, prog: 0, moving: false, x: maze.start.x, y: maze.start.y, face: 0, blink: 0 }; }
-function placeEnemies() {
-  const map = bfs(maze.start.x, maze.start.y), spots = [];
-  for (let y = 1; y < maze.rows * 0.8; y += 2) for (let x = 1; x < COLS; x += 2) if (maze.g[y][x] === 0 && dAt(map, x, y) > 22) spots.push([x, y]);
-  const rnd = seeded(level * 31 + 7), chosen = [];
-  ens = roster(level).map((k, i) => {
-    let best = null, bd = -1;
-    for (let tries = 0; tries < 40; tries++) {
-      const s = spots[Math.floor(rnd() * spots.length)]; if (!s) break;
-      const md = chosen.length ? Math.min(...chosen.map(c => Math.abs(c[0] - s[0]) + Math.abs(c[1] - s[1]))) : 99;
-      if (md > bd) { bd = md; best = s; }
-    }
-    best = best || [7, 1]; chosen.push(best);
-    return { k, tx: best[0], ty: best[1], hx: best[0], hy: best[1], dir: 2, prog: 0, x: best[0], y: best[1], st: k === 'cap' ? 'sleep' : 'go', t: rand(0, 3), far: 0, gone: 0, frozen: 0, anim: rand(0, 6), lockT: 0, restT: 0, dashDir: 0, flash: 0 };
-  });
-}
 function loadLevel(L) {
   level = L; maze = genMaze(L); left = maze.count; gateOpen = true; scrollWait = 3; streak = null; hits = [];
-  hero = newHero(); heroKey = ''; fright = 0; combo = 0; floats = []; parts = []; bolt = null; boltT = rand(16, 24); inv = 1.2;
-  placeEnemies(); buildGround(); if (K3) build3D();
+  hero = newHero(); heroKey = ''; shield = 0; frozenT = 0; floats = []; parts = []; bolt = null; boltT = rand(16, 24); inv = 1.2;
+  haz = placeHazards(maze, L); buildGround(); if (K3) build3D();
   camY = maxCam();
 }
 function maxCam() { return Math.max(0, maze.rows * T - VH); }
@@ -349,9 +411,9 @@ function stepHero(dt) {
       h.tx += DX[h.dir]; h.ty += DY[h.dir]; h.prog = 0; h.x = h.tx; h.y = h.ty;
       streak.x1 = h.tx; streak.y1 = h.ty;
       arrive(); if (state !== 'play') return;
-      collide(); if (state !== 'play') return;
+      touchHazards(); if (state !== 'play') return;
       if (h.want >= 0 && h.want !== h.dir && passable(h.tx + DX[h.want], h.ty + DY[h.want])) { h.dir = h.want; h.face = h.dir; h.want = -1; streak.pts.push([h.tx, h.ty]); sfx('zip'); }
-      else if (!passable(h.tx + DX[h.dir], h.ty + DY[h.dir])) { h.moving = false; impact(h); }
+      else if (!passable(h.tx + DX[h.dir], h.ty + DY[h.dir])) { h.moving = false; impact(h); if (haz.pinSet.has(h.tx + ',' + h.ty + ',' + h.dir)) { hurt('pin'); if (state !== 'play') return; } }
     }
   }
   h.x = h.tx + (h.moving ? DX[h.dir] * h.prog : 0); h.y = h.ty + (h.moving ? DY[h.dir] * h.prog : 0);
@@ -377,8 +439,8 @@ function arrive() {
   const f = maze.food[h.ty][h.tx];
   if (!f) return;
   maze.food[h.ty][h.tx] = 0; left--; maze.dirty = true;
-  if (f === 1) { chainN++; chainT = 0.45; addScore(10); sfx('dot'); }
-  else { addScore(50); startFright(); }
+  if (f === 1) { chainN++; chainT = 0.45; addScore(10); dotsTotal++; sfx('dot'); }
+  else { addScore(50); shield = 1; sfx('orb'); floats.push({ x: h.tx + 0.5, y: h.ty, t: 0, text: 'SİGORTA', col: '#ffd84a' }); }
 }
 function respawnHero() {
   const want = (camY + VH * 0.62) / T;
@@ -386,7 +448,7 @@ function respawnHero() {
   for (let y = 1; y < maze.rows - 1; y++) for (let x = 1; x < COLS - 1; x++) {
     if (maze.g[y][x] !== 0) continue;
     const sy = (y + 0.5) * T - camY; if (sy < VH * 0.3 || sy > VH * 0.82) continue;
-    let de = 99; for (const e of ens) de = Math.min(de, Math.abs(e.hx - x) + Math.abs(e.hy - y));
+    let de = 99; for (const o of [...haz.packets, ...haz.pads, ...haz.diodes]) de = Math.min(de, Math.abs(o.x - x) + Math.abs(o.y - y));
     const sc = Math.min(de, 8) * 3 - Math.abs(y - want) - Math.abs(x - 7) * 0.3;
     if (sc > bs) { bs = sc; best = [x, y]; }
   }
@@ -394,93 +456,48 @@ function respawnHero() {
   if (best) { hero.tx = hero.x = best[0]; hero.ty = hero.y = best[1]; }
 }
 function addScore(p) { score += p; if (score >= nextLife) { nextLife += 20000; lives = Math.min(5, lives + 1); sfx('life'); } }
-function startFright() { fright = frightTime(); frightMax = fright; combo = 0; sfx('orb'); for (const e of ens) if (e.st === 'dash' || e.st === 'lock') { e.st = 'go'; } }
 
-/* ---------- enemies ---------- */
-let cutMap = null, cutT = 0;
-function enemySpeed(e) {
-  const hs = heroSpeed();
-  if (e.gone > 0) return 0;
-  if (fright > 0) return hs * 0.5;
-  let k = KINDS[e.k].sp + Math.min(0.08, (level - 1) * 0.012);
-  if (e.k === 'bug') k += 0.14 * (1 - left / maze.count);
-  if (e.k === 'res' && e.st === 'dash') k = 2.6;
-  return hs * k;
+/* ---------- hazards ---------- */
+function packetPos(k) {
+  const r = k.r, p = k.p, sx = Math.sign(r.x1 - r.x0), sy = Math.sign(r.y1 - r.y0);
+  k.x = r.x0 + sx * p; k.y = r.y0 + sy * p;
 }
-function chooseDir(e, map, flee) {
-  const opts = [];
-  for (let d = 0; d < 4; d++) { if (d === OPP[e.dir]) continue; if (cellAt(e.tx + DX[d], e.ty + DY[d]) === 0) opts.push(d); }
-  if (!opts.length) return OPP[e.dir];
-  if (!map) return opts[Math.floor(Math.random() * opts.length)];
-  let bestD = opts[0], bv = flee ? -1e9 : 1e9;
-  for (const d of opts) {
-    let v = dAt(map, e.tx + DX[d], e.ty + DY[d]); if (v < 0) v = 999;
-    v += Math.random() * 0.2;
-    if (flee ? v > bv : v < bv) { bv = v; bestD = d; }
+function padState(p) { const t = p.t % PAD_CYCLE; return t < PAD_IDLE ? 'idle' : t < PAD_IDLE + PAD_CHARGE ? 'charge' : 'fire'; }
+function updateHazards(dt) {
+  if (frozenT > 0) { frozenT -= dt; for (const k of haz.packets) packetPos(k); return; }
+  const v = HZ.packetSpeed(level);
+  for (const k of haz.packets) {
+    k.p += k.s * v * dt;
+    if (k.p >= k.len) { k.p = 2 * k.len - k.p; k.s = -1; } else if (k.p <= 0) { k.p = -k.p; k.s = 1; }
+    packetPos(k);
   }
-  return bestD;
+  const per = HZ.shotPeriod(level), sv = HZ.shotSpeed(level);
+  for (const d of haz.diodes) {
+    d.t += dt;
+    if (d.t >= per) { d.t -= per; haz.shots.push({ x: d.x + DX[d.d] * 0.6, y: d.y + DY[d.d] * 0.6, d: d.d }); if (onScreen(d.y)) sfx('shot'); }
+  }
+  for (const s of haz.shots) { s.x += DX[s.d] * sv * dt; s.y += DY[s.d] * sv * dt; if (cellAt(Math.round(s.x + DX[s.d] * 0.3), Math.round(s.y + DY[s.d] * 0.3)) === 1) s.dead = true; }
+  haz.shots = haz.shots.filter(s => !s.dead);
+  for (const p of haz.pads) { const was = padState(p); p.t += dt; if (was !== 'fire' && padState(p) === 'fire' && onScreen(p.y)) sfx('pad'); }
 }
-function lineClear(x0, y0, x1, y1) {
-  const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0);
-  let x = x0, y = y0;
-  while (x !== x1 || y !== y1) { x += dx; y += dy; if (cellAt(x, y) !== 0) return false; }
-  return true;
+const onScreen = y => (y + 0.5) * T > camY - T && (y + 0.5) * T < camY + VH + T;
+// anything that burns at the spark's current spot
+function touchHazards() {
+  if (frozenT > 0) return;
+  const h = hero;
+  for (const k of haz.packets) if (Math.abs(k.x - h.x) < 0.62 && Math.abs(k.y - h.y) < 0.62) return hurt('packet');
+  for (const s of haz.shots) if (Math.abs(s.x - h.x) < 0.55 && Math.abs(s.y - h.y) < 0.55) { s.dead = true; return hurt('shot'); }
+  for (const p of haz.pads) if (padState(p) === 'fire' && Math.abs(p.x - h.x) < 0.55 && Math.abs(p.y - h.y) < 0.55) return hurt('pad');
 }
-function stepEnemy(e, dt) {
-  e.anim += dt; e.t += dt; if (e.flash > 0) e.flash -= dt;
-  if (e.gone > 0) { e.gone -= dt; if (e.gone <= 0) { e.tx = e.hx; e.ty = e.hy; e.prog = 0; e.x = e.hx; e.y = e.hy; e.st = e.k === 'cap' ? 'sleep' : 'go'; e.spawn = 1; } return; }
-  if (e.spawn > 0) e.spawn -= dt;
-  if (e.frozen > 0) { e.frozen -= dt; return; }
-  const hd = dAt(heroMap, e.tx, e.ty);
-  if (e.k === 'cap' && e.st === 'sleep') {
-    if (hd >= 0 && hd <= 5 && fright <= 0) { e.st = 'go'; e.far = 0; sfx('wake'); floats.push({ x: e.x + 0.5, y: e.y, t: 0, text: '!', col: '#9fd3ff' }); }
+function hurt(why) {
+  if (inv > 0) return;
+  if (shield > 0) {
+    shield = 0; inv = 1.2; sfx('fuse');
+    floats.push({ x: hero.x + 0.5, y: hero.y, t: 0, text: 'SİGORTA ATTI', col: '#ffd84a' });
+    for (let i = 0; i < 14; i++) { const a = rand(0, TAU), sp = rand(1.5, 5); parts.push({ x: hero.x + 0.5, y: hero.y + 0.5, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.3, 0.6), max: 0.6, col: '#ffd84a' }); }
     return;
   }
-  if (e.k === 'cap') { e.far = hd > 16 || hd < 0 ? e.far + dt : 0; if (e.far > 5 && e.prog === 0) { e.st = 'sleep'; return; } }
-  if (e.k === 'res' && e.st === 'lock') { e.lockT -= dt; if (e.lockT <= 0) { e.st = 'dash'; e.dir = e.dashDir; sfx('dash'); } return; }
-  if (e.k === 'res' && e.st === 'rest') { e.restT -= dt; if (e.restT <= 0) e.st = 'go'; return; }
-  let dist = enemySpeed(e) * dt, guard = 0;
-  while (dist > 1e-6 && guard++ < 10) {
-    if (e.prog === 0) {
-      if (e.k === 'res') {
-        if (e.st === 'dash') {
-          if (cellAt(e.tx + DX[e.dir], e.ty + DY[e.dir]) !== 0) { e.st = 'rest'; e.restT = 1.1; return; }
-        } else {
-          const h = hero;
-          if (fright <= 0 && (h.tx === e.tx || h.ty === e.ty) && Math.abs(h.tx - e.tx) + Math.abs(h.ty - e.ty) <= 9 && Math.abs(h.tx - e.tx) + Math.abs(h.ty - e.ty) > 0 && lineClear(e.tx, e.ty, h.tx, h.ty)) {
-            e.st = 'lock'; e.lockT = 0.55; e.dashDir = h.tx === e.tx ? (h.ty < e.ty ? 0 : 2) : (h.tx < e.tx ? 1 : 3); e.dir = e.dashDir; sfx('lock'); return;
-          }
-          e.dir = chooseDir(e, fright > 0 ? heroMap : null, fright > 0);
-        }
-      } else if (fright > 0) e.dir = chooseDir(e, heroMap, true);
-      else if (e.k === 'cutter') e.dir = chooseDir(e, cutMap || heroMap, false);
-      else e.dir = chooseDir(e, heroMap, false);
-      if (cellAt(e.tx + DX[e.dir], e.ty + DY[e.dir]) !== 0) return;
-    }
-    const step = Math.min(dist, 1 - e.prog);
-    e.prog += step; dist -= step;
-    if (e.prog >= 1 - 1e-9) { e.tx += DX[e.dir]; e.ty += DY[e.dir]; e.prog = 0; }
-  }
-  e.x = e.tx + DX[e.dir] * e.prog; e.y = e.ty + DY[e.dir] * e.prog;
-}
-function cutterTarget() {
-  const h = hero; let x = h.tx, y = h.ty;
-  if (h.moving) for (let i = 0; i < 4; i++) { if (cellAt(x + DX[h.dir], y + DY[h.dir]) !== 0) break; x += DX[h.dir]; y += DY[h.dir]; }
-  return [x, y];
-}
-function collide() {
-  const h = hero;
-  for (const e of ens) {
-    if (e.gone > 0) continue;
-    if (Math.hypot(e.x - h.x, e.y - h.y) > 0.62) continue;
-    if (fright > 0) {
-      e.gone = 5; combo++; eatenTotal++;
-      const pts = 200 * Math.pow(2, Math.min(3, combo - 1)); addScore(pts);
-      floats.push({ x: e.x + 0.5, y: e.y, t: 0, text: String(pts), col: '#bff4ff' }); sfx('eat');
-      for (let i = 0; i < 12; i++) { const a = rand(0, TAU), s = rand(1, 4); parts.push({ x: e.x + 0.5, y: e.y + 0.5, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(0.3, 0.6), max: 0.6, col: '#9fe8ff' }); }
-    } else if (e.frozen > 0 || e.spawn > 0 || inv > 0) continue;
-    else { state = 'dying'; dyingT = 0; deathBy = 'bug'; sfx('die'); try { navigator.vibrate && navigator.vibrate(160); } catch (er) {} return; }
-  }
+  state = 'dying'; dyingT = 0; deathBy = why; sfx('die'); try { navigator.vibrate && navigator.vibrate(160); } catch (er) {}
 }
 
 /* ---------- update ---------- */
@@ -495,8 +512,7 @@ function update(dt) {
     if (dyingT > 1.5) {
       lives--;
       if (lives <= 0) { gameOver(); return; }
-      respawnHero(); fright = 0; inv = 2; heroKey = ''; scrollWait = 1.4; streak = null;
-      for (const e of ens) { e.tx = e.hx; e.ty = e.hy; e.prog = 0; e.x = e.hx; e.y = e.hy; e.st = e.k === 'cap' ? 'sleep' : 'go'; e.gone = 0; e.frozen = 0; e.spawn = 1; }
+      respawnHero(); inv = 2; heroKey = ''; scrollWait = 1.4; streak = null; haz.shots = [];
       state = 'play'; banner = { a: 'Hazır', t: 0, dur: 1 };
     }
     return;
@@ -513,16 +529,15 @@ function update(dt) {
   if ((hero.y + 0.5) * T > camY + VH - SURGE) { state = 'dying'; dyingT = 0; deathBy = 'surge'; sfx('die'); try { navigator.vibrate && navigator.vibrate(160); } catch (er) {} return; }
   const key = hero.tx + ',' + hero.ty;
   if (key !== heroKey) { heroKey = key; heroMap = bfs(hero.tx, hero.ty); }
-  cutT -= dt; if (cutT <= 0) { cutT = 0.4; const [x, y] = cutterTarget(); cutMap = bfs(x, y); }
-  if (fright > 0) { fright -= dt; if (fright <= 0) fright = 0; }
-  for (const e of ens) stepEnemy(e, dt);
-  collide();
+  updateHazards(dt);
+  touchHazards();
+  if (state !== 'play') return;
   // short-circuit pickup
   if (!bolt) { boltT -= dt; if (boltT <= 0) spawnBolt(); }
   else {
     bolt.t -= dt;
     if (Math.hypot(bolt.x - hero.x, bolt.y - hero.y) < 0.6) {
-      for (const e of ens) if (e.gone <= 0 && Math.hypot(e.x - hero.x, e.y - hero.y) < 8) e.frozen = 3.5;
+      frozenT = 3.5;
       addScore(100); sfx('zap'); freeze = 0.5; floats.push({ x: bolt.x + 0.5, y: bolt.y, t: 0, text: 'KISA DEVRE', col: '#ffd84a' }); bolt = null; boltT = rand(18, 26);
     } else if (bolt.t <= 0) { bolt = null; boltT = rand(14, 20); }
   }
@@ -660,8 +675,7 @@ function build3D() {
   for (const m of [K3.trace, K3.pad, K3.hole]) m.instanceMatrix.needsUpdate = true;
   K3.gate.position.set(7.5 * T, 0, 0.5 * T / COSV);
   maze.dirty = true; K3.gateDirty = true;
-  for (const [, g] of K3.models) K3.scene.remove(g);
-  K3.models = new Map();
+  build3DHazards();
 }
 // characters: all built at real pixel size around their centre, facing +x
 function buildHero() {
@@ -675,49 +689,59 @@ function buildHero() {
   g.userData = { body, eyes, core };
   return g;
 }
-function buildEnemy(k) {
-  const G = K3.geo, g = new THREE.Group(), body = new THREE.Group(), mats = [];
-  const own = (c, o) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.5, metalness: 0.2 }, o || {})); m.userData.base = c; mats.push(m); return m; };
-  const U = { body, mats, k, legs: [] };
-  if (k === 'bug') {
-    body.add(P(G.sph, own(0xd8402e), 0, 7, 0, 10, 6, 8));
-    body.add(P(G.box, M(0x2a0d08), 0, 12.4, 0, 14, 0.8, 0.9));
-    body.add(P(G.sph, own(0x5a1a12), 9, 6, 0, 4.4, 3.8, 4.4));
-    for (const s of [-1, 1]) {
-      const an = P(G.box, M(0x2a0d08), 15, 9, s * 3, 7, 0.7, 0.7); an.rotation.y = -s * 0.5; an.rotation.z = 0.35; body.add(an);
-      body.add(P(G.sph, M(0xffe7a0, { emissive: 0x6a4a00 }), 12, 7.5, s * 2.2, 1.1, 1.1, 1.1));
-      for (let i = 0; i < 3; i++) { const pv = new THREE.Group(); pv.position.set(-4 + i * 5, 4, s * 6); const l = P(G.box, M(0x2a0d08), 0, -1.5, s * 4, 1, 1, 8); l.rotation.x = s * 0.5; pv.add(l); body.add(pv); U.legs.push(pv); }
+// hazards for this board: pins (instanced), packets, diodes, pads, and a pool of pulses
+function build3DHazards() {
+  const G = K3.geo, sc = K3.scene;
+  if (K3.hz) { sc.remove(K3.hz); K3.hz.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); }
+  const hz = new THREE.Group(); K3.hz = hz; sc.add(hz);
+  const ctr = (x, y) => new THREE.Vector3((x + 0.5) * T, 0, ((y + 0.5) * T) / COSV);
+  // pins: a red warning strip on the wall face with three steel spikes pointing into the corridor
+  const n = haz.pins.length;
+  const spikes = new THREE.InstancedMesh(G.cone, M(0xf4f0e6, { metalness: 0.6, roughness: 0.3, emissive: 0x3a3630 }), Math.max(1, n * 3));
+  const strips = new THREE.InstancedMesh(G.box, M(0xff3b2a, { emissive: 0xb01a0a, emissiveIntensity: 0.8, roughness: 0.4 }), Math.max(1, n));
+  const mx = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc3 = new THREE.Vector3();
+  let si = 0;
+  haz.pins.forEach((p, i) => {
+    const vert = DY[p.d] !== 0, zk = 1 / COSV, c = ctr(p.x, p.y);
+    const face = c.clone().add(new THREE.Vector3(DX[p.d] * T * 0.5, 0, DY[p.d] * T * 0.5 * zk));
+    q.identity(); sc3.set(vert ? T * 0.9 : 3.4, 12, vert ? 3.4 * zk : T * 0.9 * zk);
+    mx.compose(face.clone().setY(6), q, sc3); strips.setMatrixAt(i, mx);
+    v.set(-DX[p.d], 0, -DY[p.d] * zk).normalize(); q.setFromUnitVectors(up, v);
+    const len = T * 0.46 * (vert ? zk : 1);
+    for (const o of [-0.26, 0, 0.26]) {
+      const pos = face.clone().add(new THREE.Vector3(vert ? o * T : 0, 0, vert ? 0 : o * T * zk)).add(v.clone().multiplyScalar(len / 2 + 1));
+      pos.y = 6; sc3.set(3, len, 3); mx.compose(pos, q, sc3); spikes.setMatrixAt(si++, mx);
     }
-  } else if (k === 'cutter') {
-    U.jawA = new THREE.Group(); U.jawB = new THREE.Group();
-    for (const [jw, s] of [[U.jawA, 1], [U.jawB, -1]]) {
-      jw.add(P(G.box, own(0xc94bd8), -5, 0, 0, 14, 3, 3.2));
-      const blade = P(G.cone, own(0xd9dde4, { metalness: 0.8, roughness: 0.25 }), 8, 0, 0, 3, 11, 2.2); blade.rotation.z = -Math.PI / 2; jw.add(blade);
-      jw.rotation.y = s * 0.3; jw.position.y = 7 + s * 0.6; body.add(jw);
-    }
-    body.add(P(G.cyl, M(0x30303a, { metalness: 0.8 }), 2, 7, 0, 2.6, 6, 2.6));
-    for (const s of [-1, 1]) body.add(P(G.sph, M(0xffffff), 2, 11, s * 2.4, 1.6, 1.6, 1.6));
-  } else if (k === 'cap') {
-    const can = P(G.cyl, own(0x2f6fd8), 0, 9, 0, 8, 18, 8); body.add(can);
-    body.add(P(G.cyl, M(0xbfd4ff, { metalness: 0.6 }), 0, 18.2, 0, 7.6, 0.6, 7.6));
-    body.add(P(G.box, M(0xdfe9ff), 0, 9, 7.9, 5, 16, 0.6));
-    U.eyeOpen = new THREE.Group(); U.eyeShut = new THREE.Group();
-    for (const s of [-1, 1]) {
-      U.eyeOpen.add(P(G.sph, M(0xffffff), 6.4, 12, s * 2.8, 1.8, 2.2, 1.8));
-      U.eyeOpen.add(P(G.sph, M(0x0a0a10), 7.6, 12, s * 2.8, 0.9, 1.2, 0.9));
-      U.eyeShut.add(P(G.box, M(0x0a0a10), 7.4, 12, s * 2.8, 0.6, 0.6, 3));
-    }
-    body.add(U.eyeOpen); body.add(U.eyeShut);
-    for (const s of [-1, 1]) body.add(P(G.cyl, M(0xc0c4c8, { metalness: 0.9 }), 0, 0.6, s * 3, 0.6, 2, 0.6));
-  } else {
-    const r = P(G.cyl, own(0xd9b98a), 0, 7, 0, 5, 20, 5); r.rotation.z = Math.PI / 2; body.add(r);
-    for (const [x, c] of [[-5, 0x7a3a10], [-1, 0x111111], [3, 0xd8402e], [7, 0xe0b030]]) { const b = P(G.cyl, M(c), x, 7, 0, 5.3, 1.6, 5.3); b.rotation.z = Math.PI / 2; body.add(b); }
-    for (const s of [-1, 1]) { const w = P(G.cyl, M(0xc0c4c8, { metalness: 0.9 }), s * 13.5, 7, 0, 0.7, 7, 0.7); w.rotation.z = Math.PI / 2; body.add(w); }
-    for (const s of [-1, 1]) body.add(P(G.sph, M(0xffffff), 6, 11.5, s * 2.1, 1.5, 1.5, 1.5));
-    U.lockRing = P(new THREE.TorusGeometry(1, 0.08, 6, 24), new THREE.MeshBasicMaterial({ color: 0xff4d3d }), 0, 1, 0, 13, 13, 13); U.lockRing.rotation.x = Math.PI / 2; g.add(U.lockRing);
-  }
-  g.add(body); g.userData = U;
-  return g;
+  });
+  spikes.count = si; strips.count = n; hz.add(spikes, strips);
+  // packets: a glowing red data capsule with a white core
+  K3.packets = haz.packets.map(k => {
+    const g = new THREE.Group();
+    g.add(P(G.sph, new THREE.MeshStandardMaterial({ color: 0xff5a48, emissive: 0xd8301e, emissiveIntensity: 0.9, roughness: 0.3 }), 0, 10, 0, 14, 8.5, 8.5));
+    g.add(P(G.sph, new THREE.MeshBasicMaterial({ color: 0xfff1e8 }), 0, 11, 0, 6, 4.4, 4.4));
+    for (const sx of [-7, 7]) g.add(P(G.box, M(0x5a0d05), sx, 10, 0, 1.6, 9, 9));
+    g.rotation.y = k.r.d === 2 ? Math.PI / 2 : 0;
+    hz.add(g); return g;
+  });
+  // diodes: black body with a silver cathode band, red lens at the firing end
+  K3.diodes = haz.diodes.map(d => {
+    const g = new THREE.Group(), body = P(G.cyl, M(0x26262e, { roughness: 0.35, metalness: 0.3 }), 0, 0, 0, 7.5, T * 0.95, 7.5);
+    body.rotation.z = Math.PI / 2; g.add(body);
+    const band = P(G.cyl, M(0xd9dde4, { metalness: 0.8, roughness: 0.25 }), -T * 0.25, 0, 0, 7.9, 4, 7.9); band.rotation.z = Math.PI / 2; g.add(band);
+    const lens = P(G.sph, new THREE.MeshStandardMaterial({ color: 0xff4d3d, emissive: 0xff2a10, emissiveIntensity: 0.3 }), T * 0.48, 0, 0, 6.5, 6.5, 6.5); g.add(lens);
+    const c = ctr(d.x, d.y); g.position.set(c.x, T * 0.42 + 6, c.z); g.rotation.y = YAW[d.d]; g.userData.lens = lens;
+    hz.add(g); return g;
+  });
+  // capacitor pads: a gold pad with a ring that charges up
+  K3.pads = haz.pads.map(p => {
+    const g = new THREE.Group();
+    g.add(P(G.cyl, M(0xe0ac4a, { metalness: 0.6, roughness: 0.3, emissive: 0x3a2808 }), 0, 1, 0, T * 0.46, 2, T * 0.46 / COSV));
+    const ring = P(new THREE.TorusGeometry(1, 0.2, 8, 28), new THREE.MeshStandardMaterial({ color: 0x3f6f8a, emissive: 0x3f6f8a, emissiveIntensity: 0.3 }), 0, 2, 0, T * 0.34, T * 0.34 / COSV, T * 0.34);
+    ring.rotation.x = Math.PI / 2; ring.position.y = 3; ring.scale.set(T * 0.36, T * 0.36 / COSV, T * 0.36); g.add(ring);
+    const c = ctr(p.x, p.y); g.position.copy(c); g.userData.ring = ring;
+    hz.add(g); return g;
+  });
+  K3.shots = [];
 }
 const YAW = [Math.PI / 2, Math.PI, -Math.PI / 2, 0];
 function wpos(o, x, y) { o.position.set((x + 0.5) * T, 0, ((y + 0.5) * T) / COSV); }
@@ -752,25 +776,17 @@ function sync3D(dt) {
   h.blink -= dt; if (h.blink < -3) h.blink = 0.12;
   hm.userData.eyes.scale.y = h.blink > 0 ? 0.15 : 1;
   hm.visible = hm.visible && !(inv > 0 && Math.floor(clock * 12) % 2 === 0);
-  // enemies
-  for (const e of ens) {
-    let g = K3.models.get(e);
-    if (!g) { g = buildEnemy(e.k); K3.models.set(e, g); K3.scene.add(g); }
-    const U = g.userData;
-    g.visible = e.gone <= 0 && !(e.spawn > 0 && Math.floor(clock * 10) % 2 === 0);
-    wpos(g, e.x, e.y); g.scale.setScalar(1.15);
-    const scared = fright > 0, ending = scared && fright < 1.5 && Math.floor(clock * 7) % 2 === 0;
-    for (const m of U.mats) {
-      const c = e.frozen > 0 ? 0x9fdcff : scared ? (ending ? 0xeef4ff : 0x4b6a8a) : m.userData.base;
-      m.color.setHex(c); m.emissive.setHex(e.frozen > 0 ? 0x2a6a9a : 0x000000);
-    }
-    const dirLook = e.k === 'res' && (e.st === 'lock' || e.st === 'dash') ? e.dashDir : e.dir;
-    if (!(e.k === 'cap' && e.st === 'sleep')) turn(g, dirLook, dt);
-    if (e.k === 'bug') U.legs.forEach((l, i) => { l.rotation.y = Math.sin(e.anim * 18 + i) * 0.4; });
-    if (e.k === 'cutter') { const o = 0.15 + Math.abs(Math.sin(e.anim * 9)) * 0.35; U.jawA.rotation.y = o; U.jawB.rotation.y = -o; }
-    if (e.k === 'cap') { const asleep = e.st === 'sleep'; U.eyeOpen.visible = !asleep; U.eyeShut.visible = asleep; U.body.position.y = asleep ? Math.sin(e.anim * 2) * 0.6 : Math.abs(Math.sin(e.anim * 10)) * 1.5; }
-    if (e.k === 'res') { U.lockRing.visible = e.st === 'lock'; if (e.st === 'lock') U.lockRing.scale.setScalar(13 + Math.sin(clock * 40) * 1.5); U.body.rotation.x = e.st === 'dash' ? e.anim * 20 : 0; }
-  }
+  // hazards
+  const frozen = frozenT > 0, per = HZ.shotPeriod(level);
+  haz.packets.forEach((k, i) => { const g = K3.packets[i]; wpos(g, k.x, k.y); g.children[0].material.emissiveIntensity = frozen ? 0.15 : 0.7 + Math.sin(clock * 12 + i) * 0.25; });
+  haz.diodes.forEach((d, i) => { const warm = !frozen && d.t > per - 0.5; K3.diodes[i].userData.lens.material.emissiveIntensity = warm ? 1.2 + Math.sin(clock * 40) * 0.4 : 0.25; });
+  haz.pads.forEach((p, i) => {
+    const st = frozen ? 'idle' : padState(p), r = K3.pads[i].userData.ring.material, k = st === 'charge' ? ((p.t % PAD_CYCLE) - PAD_IDLE) / PAD_CHARGE : 0;
+    const col = st === 'fire' ? 0xdff6ff : st === 'charge' ? 0xffb347 : 0x3f6f8a;
+    r.color.setHex(col); r.emissive.setHex(col); r.emissiveIntensity = st === 'fire' ? 1.6 : st === 'charge' ? 0.4 + k * 1.1 : 0.3;
+  });
+  while (K3.shots.length < haz.shots.length) { const m = P(K3.geo.sph, new THREE.MeshBasicMaterial({ color: 0xffd36a }), 0, 0, 0, 3.6, 3.6, 3.6); K3.hz.add(m); K3.shots.push(m); }
+  K3.shots.forEach((m, i) => { const sh = haz.shots[i]; m.visible = !!sh; if (sh) { wpos(m, sh.x, sh.y); m.position.y = 7; } });
   // short-circuit coin
   K3.boltM.visible = !!bolt && !(bolt.t < 2.5 && Math.floor(clock * 8) % 2 === 0);
   if (bolt) { wpos(K3.boltM, bolt.x, bolt.y); K3.boltM.position.y = 8 + Math.sin(clock * 4) * 2; K3.boltM.rotation.y = clock * 3; K3.boltM.rotation.x = 0.5; }
@@ -816,10 +832,11 @@ function render(dt) {
       const gr = ctx.createRadialGradient(gx, gy, 0, gx, gy, r); gr.addColorStop(0, 'rgba(143,233,255,0.35)'); gr.addColorStop(1, 'rgba(143,233,255,0)');
       ctx.fillStyle = gr; ctx.fillRect(gx - r, gy - r, r * 2, r * 2);
     }
-    for (const e of ens) if (e.k === 'res' && e.st === 'lock') {
-      ctx.strokeStyle = `rgba(255,77,61,${0.45 + 0.35 * (Math.floor(clock * 20) % 2)})`; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
-      let x = e.tx, y = e.ty; while (cellAt(x + DX[e.dashDir], y + DY[e.dashDir]) === 0) { x += DX[e.dashDir]; y += DY[e.dashDir]; }
-      ctx.beginPath(); ctx.moveTo(sxp(e.tx), syp(e.ty)); ctx.lineTo(sxp(x), syp(y)); ctx.stroke(); ctx.setLineDash([]);
+    const per = HZ.shotPeriod(level);
+    for (const d of haz.diodes) if (frozenT <= 0 && d.t > per - 0.5 && onScreen(d.y)) {
+      ctx.strokeStyle = `rgba(255,77,61,${0.35 + 0.3 * (Math.floor(clock * 20) % 2)})`; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+      let x = d.x + DX[d.d], y = d.y + DY[d.d]; while (cellAt(x + DX[d.d], y + DY[d.d]) === 0) { x += DX[d.d]; y += DY[d.d]; }
+      ctx.beginPath(); ctx.moveTo(sxp(d.x + DX[d.d] * 0.5), syp(d.y + DY[d.d] * 0.5)); ctx.lineTo(sxp(x), syp(y)); ctx.stroke(); ctx.setLineDash([]);
     }
     if (gateOpen) { const gx = sxp(7), gy = syp(0), r = T * (1.6 + Math.sin(clock * 6) * 0.2); const gr = ctx.createRadialGradient(gx, gy, 0, gx, gy, r); gr.addColorStop(0, 'rgba(109,255,138,0.4)'); gr.addColorStop(1, 'rgba(109,255,138,0)'); ctx.fillStyle = gr; ctx.fillRect(gx - r, gy - r, r * 2, r * 2); }
   }
@@ -854,8 +871,32 @@ function render(dt) {
   }
   for (const p of parts) { ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.col; ctx.fillRect(sxp(p.x - 0.5) - 1.5, syp(p.y - 0.5) - 1.5 - lift(6), 3, 3); }
   ctx.globalAlpha = 1;
-  for (const e of ens) if (e.k === 'cap' && e.st === 'sleep' && e.gone <= 0) { const z = (clock * 0.7 + e.hx) % 1; ctx.globalAlpha = 1 - z; txt('z', sxp(e.x) + 6 + z * 6, syp(e.y) - lift(22) - z * 12, '700 ' + Math.round(9 + z * 5) + 'px Oxanium, sans-serif', '#9fd3ff', 'center'); ctx.globalAlpha = 1; }
-  for (const e of ens) if (e.frozen > 0 && e.gone <= 0 && Math.random() < 0.6) { const ex = sxp(e.x), ey = syp(e.y) - lift(8); ctx.strokeStyle = '#ffe680'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(ex + rand(-8, 8), ey + rand(-8, 8)); ctx.lineTo(ex + rand(-8, 8), ey + rand(-8, 8)); ctx.stroke(); }
+  // capacitor pads discharging: arcs over the pad
+  for (const p of haz.pads) {
+    if (!onScreen(p.y)) continue;
+    const st = frozenT > 0 ? 'idle' : padState(p), px = sxp(p.x), py = syp(p.y) - lift(3);
+    if (st === 'fire') {
+      ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(200,240,255,0.9)'; ctx.lineWidth = 1.6;
+      for (let i = 0; i < 4; i++) { ctx.beginPath(); let x = px + rand(-T * 0.4, T * 0.4), y = py + rand(-T * 0.35, T * 0.35); ctx.moveTo(x, y); for (let j = 0; j < 3; j++) { x += rand(-7, 7); y += rand(-7, 7); ctx.lineTo(x, y); } ctx.stroke(); }
+      const gr = ctx.createRadialGradient(px, py, 0, px, py, T * 0.8); gr.addColorStop(0, 'rgba(190,235,255,0.55)'); gr.addColorStop(1, 'rgba(190,235,255,0)'); ctx.fillStyle = gr; ctx.fillRect(px - T, py - T, T * 2, T * 2);
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (st === 'charge') {
+      const k = ((p.t % PAD_CYCLE) - PAD_IDLE) / PAD_CHARGE;
+      ctx.strokeStyle = `rgba(255,179,71,${0.3 + 0.5 * k})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(px, py, T * 0.5 * (1.2 - 0.6 * k), T * 0.5 * (1.2 - 0.6 * k), 0, 0, TAU); ctx.stroke();
+    }
+  }
+  // packets leave a short glow behind them
+  ctx.globalCompositeOperation = 'lighter';
+  for (const k of haz.packets) if (onScreen(k.y) && frozenT <= 0) {
+    const r = k.r, ax = Math.sign(r.x1 - r.x0) * k.s, ay = Math.sign(r.y1 - r.y0) * k.s, x = sxp(k.x), y = syp(k.y) - lift(8);
+    ctx.strokeStyle = 'rgba(255,90,72,0.35)'; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - ax * T * 0.7, y - ay * T * 0.7); ctx.stroke();
+  }
+  for (const sh of haz.shots) { const x = sxp(sh.x), y = syp(sh.y) - lift(7); const gr = ctx.createRadialGradient(x, y, 0, x, y, 9); gr.addColorStop(0, 'rgba(255,214,110,0.8)'); gr.addColorStop(1, 'rgba(255,214,110,0)'); ctx.fillStyle = gr; ctx.fillRect(x - 9, y - 9, 18, 18); }
+  ctx.globalCompositeOperation = 'source-over';
+  // frozen by a short circuit: everything sparks yellow
+  if (frozenT > 0) for (const o of [...haz.packets, ...haz.diodes, ...haz.pads]) if (onScreen(o.y) && Math.random() < 0.5) { const ex = sxp(o.x), ey = syp(o.y) - lift(8); ctx.strokeStyle = '#ffe680'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(ex + rand(-9, 9), ey + rand(-9, 9)); ctx.lineTo(ex + rand(-9, 9), ey + rand(-9, 9)); ctx.stroke(); }
+  // a fuse in hand: a gold ring round the spark
+  if (shield > 0 && (state !== 'dying')) { ctx.strokeStyle = `rgba(255,216,74,${0.6 + 0.3 * Math.sin(clock * 6)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(hx, hy, T * 0.55, 0, TAU); ctx.stroke(); }
   if (bolt && !(bolt.t < 2.5 && Math.floor(clock * 8) % 2 === 0)) boltGlyph(sxp(bolt.x), syp(bolt.y) - lift(10 + Math.sin(clock * 4) * 2) - 1, 1.1, '#3a2a00');
   for (const f of floats) { ctx.globalAlpha = clamp(1.2 - f.t, 0, 1); txt(f.text, sxp(f.x - 0.5), syp(f.y) - lift(18) - f.t * 18, '700 12px Oxanium, sans-serif', f.col, 'center', '1px'); }
   ctx.globalAlpha = 1;
@@ -893,7 +934,8 @@ function drawHUD() {
   const f = clamp(1 - hero.y / Math.max(1, maze.start.y), 0, 1);   // how far up the board
   ctx.fillStyle = 'rgba(231,238,228,0.12)'; ctx.fillRect(0, HUD, W, 3);
   ctx.fillStyle = '#6dff8a'; ctx.fillRect(0, HUD, W * f, 3);
-  if (fright > 0) { ctx.fillStyle = '#8fe9ff'; ctx.fillRect(0, HUD + 3, W * fright / frightMax, 2); }
+  if (shield > 0) { ctx.strokeStyle = '#ffd84a'; ctx.lineWidth = 2; ctx.strokeRect(W / 2 + 34, 13, 14, 9); ctx.fillStyle = '#ffd84a'; ctx.fillRect(W / 2 + 37, 16, 8, 3); }
+  if (frozenT > 0) { ctx.fillStyle = '#ffe680'; ctx.fillRect(0, HUD + 3, W * frozenT / 3.5, 2); }
 }
 function draw2DFallback() {
   // no WebGL: flat copper traces and simple discs
@@ -906,8 +948,12 @@ function draw2DFallback() {
     if (f === 1) { ctx.fillStyle = '#d9dde0'; ctx.beginPath(); ctx.arc(px + T / 2, py + T / 2, T * 0.11, 0, TAU); ctx.fill(); }
     if (f === 2) { ctx.fillStyle = '#c8f6ff'; ctx.beginPath(); ctx.arc(px + T / 2, py + T / 2, T * 0.3, 0, TAU); ctx.fill(); }
   }
-  const col = { bug: '#d8402e', cutter: '#c94bd8', cap: '#2f6fd8', res: '#d9b98a' };
-  for (const e of ens) { if (e.gone > 0) continue; ctx.fillStyle = fright > 0 ? '#4b6a8a' : col[e.k]; ctx.beginPath(); ctx.arc(sxp(e.x), syp(e.y), T * 0.38, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = '#e9e4d6';
+  for (const p of haz.pins) { const cx = sxp(p.x) + DX[p.d] * T * 0.42, cy = syp(p.y) + DY[p.d] * T * 0.42; for (const o of [-0.26, 0, 0.26]) { const ox = DY[p.d] ? o * T : 0, oy = DX[p.d] ? o * T : 0; ctx.beginPath(); ctx.moveTo(cx + ox + (DY[p.d] ? 2 : 0), cy + oy + (DX[p.d] ? 2 : 0)); ctx.lineTo(cx + ox - (DY[p.d] ? 2 : 0), cy + oy - (DX[p.d] ? 2 : 0)); ctx.lineTo(cx + ox - DX[p.d] * T * 0.3, cy + oy - DY[p.d] * T * 0.3); ctx.fill(); } }
+  for (const p of haz.pads) { ctx.fillStyle = padState(p) === 'fire' && frozenT <= 0 ? '#dff6ff' : '#d9a441'; ctx.beginPath(); ctx.arc(sxp(p.x), syp(p.y), T * 0.35, 0, TAU); ctx.fill(); }
+  for (const d of haz.diodes) { ctx.fillStyle = '#1b1b20'; ctx.fillRect(sxp(d.x) - T * 0.35, syp(d.y) - T * 0.2, T * 0.7, T * 0.4); }
+  ctx.fillStyle = '#ff5a48'; for (const k of haz.packets) { ctx.beginPath(); ctx.ellipse(sxp(k.x), syp(k.y), T * 0.4, T * 0.28, k.r.d === 2 ? Math.PI / 2 : 0, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = '#ffd36a'; for (const sh of haz.shots) { ctx.beginPath(); ctx.arc(sxp(sh.x), syp(sh.y), T * 0.15, 0, TAU); ctx.fill(); }
   if (state !== 'dying' || dyingT < 0.9) { ctx.fillStyle = '#eafcff'; ctx.beginPath(); ctx.arc(sxp(hero.x), syp(hero.y), T * 0.32, 0, TAU); ctx.fill(); }
 }
 
@@ -944,7 +990,7 @@ function showOnly(id) { for (const k in ui) ui[k].hidden = k !== id; }
 function setMuteUI() { for (const id of ['muteBtn', 'muteBtn2']) { $(id).setAttribute('aria-pressed', String(!muted)); $(id).textContent = 'Ses'; } }
 let pausedFrom = 'play';
 function startGame() {
-  audioInit(); score = 0; lives = 3; nextLife = 20000; eatenTotal = 0;
+  audioInit(); score = 0; lives = 3; nextLife = 20000; dotsTotal = 0;
   loadLevel(1); state = 'play'; banner = { a: 'Kart 1', t: 0, dur: 1.6 };
   showOnly(null); $('pauseBtn').hidden = false; sfx('start');
 }
@@ -954,7 +1000,7 @@ function gameOver() {
   state = 'over';
   const isNew = score > best;
   if (isNew) { best = score; try { localStorage.setItem('devre_best', String(best)); } catch (e) {} }
-  $('fScore').textContent = fmt(score); $('newBest').hidden = !isNew; $('fLevel').textContent = String(level); $('fEaten').textContent = fmt(eatenTotal);
+  $('fScore').textContent = fmt(score); $('newBest').hidden = !isNew; $('fLevel').textContent = String(level); $('fEaten').textContent = fmt(dotsTotal);
   $('bestOut').textContent = fmt(best); showOnly('over'); $('pauseBtn').hidden = true;
 }
 function toMenu() { state = 'menu'; loadLevel(1); $('bestOut').textContent = fmt(best); showOnly('menu'); $('pauseBtn').hidden = true; }
@@ -971,7 +1017,6 @@ function demo(dt) {
   clock += dt;
   camY = (Math.sin(clock * 0.12) * 0.5 + 0.5) * maxCam();
   hero.y = clamp((camY + VH * 0.55) / T - 0.5, 1, maze.rows - 2);
-  for (const e of ens) e.anim += dt;
 }
 
 /* ---------- loop ---------- */
